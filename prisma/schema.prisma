@@ -1,0 +1,466 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  EDITOR
+}
+
+enum Status {
+  DRAFT
+  PUBLISHED
+}
+
+enum ReleaseType {
+  FILM
+  INDEPENDENT
+  DEVOTIONAL
+}
+
+enum InboxStatus {
+  NEW
+  READ
+  REPLIED
+}
+
+// ---------- People and access ----------
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  name         String
+  passwordHash String?
+  role         Role        @default(EDITOR)
+  active       Boolean     @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  sessions     Session[]
+  tokens       AuthToken[]
+  auditLogs    AuditLog[]
+}
+
+// Every signed-in browser has a row here. Deleting the row ends that session at once.
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// One-time links for password reset and invitations. Only a hash is stored.
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userName  String
+  action    String
+  entity    String
+  entityId  String?
+  label     String?
+  changes   Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// ---------- Site-wide ----------
+
+model SiteSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model HomepageSection {
+  id        String   @id @default(cuid())
+  type      String
+  sortOrder Int      @default(0)
+  visible   Boolean  @default(true)
+  content   Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Page {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  system          Boolean  @default(false)
+  status          Status   @default(DRAFT)
+  sortOrder       Int      @default(0)
+  title           String
+  titleTa         String?
+  eyebrow         String?
+  intro           String?
+  body            String?
+  blocksTitle     String?
+  blocks          Json     @default("[]")
+  heroId          String?
+  hero            Media?   @relation(fields: [heroId], references: [id], onDelete: SetNull)
+  metaTitle       String?
+  metaDescription String?
+  ogImageId       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Media {
+  id        String   @id @default(cuid())
+  url       String   @unique
+  filename  String
+  alt       String
+  width     Int
+  height    Int
+  size      Int
+  mime      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pages        Page[]
+  releases     Release[]
+  artists      Artist[]
+  videos       Video[]
+  services     Service[]
+  team         TeamMember[]
+  testimonials Testimonial[]
+  partners     Partner[]
+  platforms    StreamingPlatform[]
+  posts        BlogPost[]
+  milestones   Milestone[]
+}
+
+// ---------- Music ----------
+
+model Release {
+  id              String          @id @default(cuid())
+  slug            String          @unique
+  status          Status          @default(DRAFT)
+  sortOrder       Int             @default(0)
+  title           String
+  titleTa         String?
+  subtitle        String?
+  type            ReleaseType     @default(INDEPENDENT)
+  language        String
+  genre           String
+  releaseDate     DateTime
+  featured        Boolean         @default(false)
+  accent          String?
+  description     String?
+  credits         Json            @default("[]")
+  embedUrl        String?
+  links           Json            @default("{}")
+  upc             String?
+  bannerId        String?
+  coverId         String?
+  cover           Media?          @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  metaTitle       String?
+  metaDescription String?
+  ogImageId       String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  tracks          Track[]
+  artists         ReleaseArtist[]
+  videos          Video[]
+
+  @@index([status, releaseDate])
+  @@index([language])
+  @@index([genre])
+}
+
+model Track {
+  id        String   @id @default(cuid())
+  releaseId String
+  release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  status    Status   @default(PUBLISHED)
+  sortOrder Int      @default(0)
+  title     String
+  titleTa   String?
+  singers   String?
+  lyricist  String?
+  composer  String?
+  duration  Int?
+  isrc      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([releaseId])
+}
+
+model Artist {
+  id              String          @id @default(cuid())
+  slug            String          @unique
+  status          Status          @default(DRAFT)
+  sortOrder       Int             @default(0)
+  name            String
+  nameTa          String?
+  role            String?
+  bio             String?
+  featured        Boolean         @default(false)
+  socials         Json            @default("[]")
+  photoId         String?
+  photo           Media?          @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  metaTitle       String?
+  metaDescription String?
+  ogImageId       String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  releases        ReleaseArtist[]
+  videos          VideoArtist[]
+}
+
+model ReleaseArtist {
+  releaseId String
+  artistId  String
+  sortOrder Int     @default(0)
+  release   Release @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  artist    Artist  @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@id([releaseId, artistId])
+}
+
+model StreamingPlatform {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  status    Status   @default(PUBLISHED)
+  sortOrder Int      @default(0)
+  name      String
+  url       String?
+  color     String?
+  logoId    String?
+  logo      Media?   @relation(fields: [logoId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------- Video ----------
+
+model VideoCategory {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  status      Status   @default(PUBLISHED)
+  sortOrder   Int      @default(0)
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  videos      Video[]
+}
+
+model Video {
+  id          String         @id @default(cuid())
+  slug        String         @unique
+  status      Status         @default(DRAFT)
+  sortOrder   Int            @default(0)
+  title       String
+  titleTa     String?
+  youtubeId   String
+  description String?
+  publishedAt DateTime       @default(now())
+  duration    Int?
+  featured    Boolean        @default(false)
+  categoryId  String?
+  category    VideoCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  releaseId   String?
+  release     Release?       @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+  thumbnailId String?
+  thumbnail   Media?         @relation(fields: [thumbnailId], references: [id], onDelete: SetNull)
+  metaTitle       String?
+  metaDescription String?
+  ogImageId       String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  artists     VideoArtist[]
+}
+
+model VideoArtist {
+  videoId  String
+  artistId String
+  video    Video  @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  artist   Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@id([videoId, artistId])
+}
+
+// ---------- Company ----------
+
+model Service {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  status          Status   @default(DRAFT)
+  sortOrder       Int      @default(0)
+  title           String
+  summary         String
+  body            String?
+  points          Json     @default("[]")
+  imageId         String?
+  image           Media?   @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  metaTitle       String?
+  metaDescription String?
+  ogImageId       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  status    Status   @default(DRAFT)
+  sortOrder Int      @default(0)
+  name      String
+  role      String
+  bio       String?
+  photoId   String?
+  photo     Media?   @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Milestone {
+  id        String   @id @default(cuid())
+  status    Status   @default(DRAFT)
+  sortOrder Int      @default(0)
+  year      String
+  title     String
+  text      String?
+  imageId   String?
+  image     Media?   @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Testimonial {
+  id        String   @id @default(cuid())
+  status    Status   @default(DRAFT)
+  sortOrder Int      @default(0)
+  quote     String
+  name      String
+  role      String?
+  photoId   String?
+  photo     Media?   @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Partner {
+  id        String   @id @default(cuid())
+  status    Status   @default(DRAFT)
+  sortOrder Int      @default(0)
+  name      String
+  url       String?
+  logoId    String?
+  logo      Media?   @relation(fields: [logoId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Stat {
+  id        String   @id @default(cuid())
+  status    Status   @default(DRAFT)
+  sortOrder Int      @default(0)
+  value     Int
+  suffix    String?
+  label     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model BlogPost {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  status          Status   @default(DRAFT)
+  sortOrder       Int      @default(0)
+  title           String
+  excerpt         String?
+  body            String?
+  author          String?
+  publishedAt     DateTime @default(now())
+  coverId         String?
+  cover           Media?   @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  metaTitle       String?
+  metaDescription String?
+  ogImageId       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// ---------- Inbox ----------
+
+model ContactSubmission {
+  id          String      @id @default(cuid())
+  name        String
+  email       String
+  phone       String
+  company     String?
+  enquiryType String
+  message     String
+  consent     Boolean
+  inbox       InboxStatus @default(NEW)
+  notes       String?
+  sheetSynced Boolean     @default(false)
+  syncTries   Int         @default(0)
+  syncError   String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([createdAt])
+  @@index([sheetSynced])
+}
+
+model TrackSubmission {
+  id          String      @id @default(cuid())
+  name        String
+  email       String
+  phone       String
+  artistName  String
+  genre       String
+  language    String
+  trackLink   String
+  message     String?
+  consent     Boolean
+  inbox       InboxStatus @default(NEW)
+  notes       String?
+  sheetSynced Boolean     @default(false)
+  syncTries   Int         @default(0)
+  syncError   String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([createdAt])
+  @@index([sheetSynced])
+}
+
+model NewsletterSubscriber {
+  id          String      @id @default(cuid())
+  email       String      @unique
+  consent     Boolean
+  inbox       InboxStatus @default(NEW)
+  notes       String?
+  sheetSynced Boolean     @default(false)
+  syncTries   Int         @default(0)
+  syncError   String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}

@@ -1,0 +1,32 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+concurrency: deploy
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx prisma generate && npx next typegen && npm run typecheck && npm test
+  deploy:
+    needs: check
+    # Stays off until the repository variable DEPLOY_ENABLED is set to true (see DEPLOY.md, step 10).
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Redeploy over SSH
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id "$TARGET" 'cd ~/paper-bark-media && git pull --ff-only && docker compose build && docker compose up -d --wait && docker image prune -f'

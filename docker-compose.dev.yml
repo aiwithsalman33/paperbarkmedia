@@ -1,0 +1,35 @@
+# Local development. Postgres only by default; add "--profile app" to run Next.js in Docker too.
+name: paperbark-dev
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: paperbark
+      POSTGRES_PASSWORD: paperbark
+      POSTGRES_DB: paperbark
+    ports: ['127.0.0.1:5433:5432']
+    volumes: ['pgdata-dev:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U paperbark']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    profiles: ['app']
+    image: node:24-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run setup && npm run dev"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://paperbark:paperbark@db:5432/paperbark
+      WATCHPACK_POLLING: 'true'
+    ports: ['127.0.0.1:3000:3000']
+    volumes: ['.:/app', 'node-modules-dev:/app/node_modules', 'next-dev:/app/.next']
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata-dev:
+  node-modules-dev:
+  next-dev:
