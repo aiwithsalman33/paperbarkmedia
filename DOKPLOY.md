@@ -20,12 +20,11 @@ Before deploying, check that the server has at least **450 MB free**, and switch
 
 ## 1. Let the server download the app image
 
-Each push to `main` makes GitHub build the image `ghcr.io/aiwithsalman33/paperbarkmedia`. After the first build:
+Each push to `main` makes GitHub build the image `ghcr.io/aiwithsalman33/paperbarkmedia`. It is already public, so there is nothing to do. If you ever make the repository private, the image becomes private too. Then either:
 
-1. On GitHub open your profile, then **Packages > paperbarkmedia > Package settings**.
-2. Under **Danger Zone** choose **Change visibility > Public**. The code is already public, and the image holds no passwords.
+- open your GitHub profile, **Packages > paperbarkmedia > Package settings**, and under **Danger Zone** choose **Change visibility > Public** (the image holds no passwords),
 
-(To keep it private instead: in Dokploy add a registry under **Settings > Registry** with a GitHub token that can read packages.)
+- or, keeping it private, in Dokploy add a registry under **Settings > Registry** with a GitHub token that can read packages.
 
 ## 2. Create the service
 
