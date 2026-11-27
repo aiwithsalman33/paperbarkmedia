@@ -21,8 +21,10 @@ docker network inspect dokploy-network >/dev/null 2>&1 || fail "the network 'dok
 command -v git >/dev/null || { say "Installing git"; (apt-get update -qq && apt-get install -y -qq git) >/dev/null; }
 
 say "Checking free disk space"
-free_mb=$(df -Pm /var/lib/docker 2>/dev/null | awk 'NR==2 {print $4}')
-echo "${free_mb:-?} MB free"
+root_dir=$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /)
+[ -d "$root_dir" ] || root_dir=/
+free_mb=$(df -Pm "$root_dir" 2>/dev/null | awk 'NR==2 {print $4}' || true)
+echo "${free_mb:-unknown} MB free ($root_dir)"
 if [ -n "${free_mb:-}" ] && [ "$free_mb" -lt 450 ] && ! docker image inspect ghcr.io/aiwithsalman33/paperbarkmedia:latest >/dev/null 2>&1; then
   fail "less than 450 MB free. Remove unused images first: docker image prune -a   (or switch on Docker cleanup in Dokploy)."
 fi
