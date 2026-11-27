@@ -8,8 +8,24 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'prisma', 'migrations');
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
-await client.connect();
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is empty: check POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB in the settings.');
+const client = new pg.Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 15_000 });
+try {
+  await client.connect();
+} catch (e) {
+  const why =
+    e.code === '28P01'
+      ? 'the database password is wrong. The database keeps the password it was first created with: put that one back in POSTGRES_PASSWORD, or, on a brand-new install with nothing to keep, delete the "pgdata" volume and deploy again.'
+      : e.code === '3D000'
+        ? 'the database named in POSTGRES_DB does not exist.'
+        : e.code === 'ENOTFOUND' || e.code === 'EAI_AGAIN'
+          ? 'the "db" container cannot be found. It must run in the same Docker setup as the app.'
+          : e.code === 'ECONNREFUSED' || e.code === 'ETIMEDOUT'
+            ? 'the database is not accepting connections. Check the "db" container log; a full disk is a common cause.'
+            : e.message;
+  console.error(`\n[migrate] Cannot reach the database: ${why}\n`);
+  process.exit(1);
+}
 try {
   await client.query('SELECT pg_advisory_lock(72707369)'); // the lock Prisma uses, so two starts never overlap
   await client.query(`CREATE TABLE IF NOT EXISTS "_prisma_migrations" (

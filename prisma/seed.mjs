@@ -31,12 +31,20 @@ const log = (...a) => console.log('[seed]', ...a);
 const email = (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase();
 const password = process.env.ADMIN_PASSWORD ?? '';
 if (!(await db.user.count())) {
-  if (!email || password.length < 12) {
-    console.error('[seed] Set ADMIN_EMAIL and an ADMIN_PASSWORD of 12 or more characters, then run again.');
-    process.exit(1);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || password.length < 12) {
+    // The site still starts, so visitors are not affected. The admin is created on the next start once this is fixed.
+    console.error('');
+    console.error('[seed] ******************************************************************************');
+    console.error('[seed] NO ADMIN ACCOUNT YET: ADMIN_EMAIL must be an email address and ADMIN_PASSWORD');
+    console.error(`[seed] must have 12 or more characters (it has ${password.length}). Fix them in the settings, then redeploy.`);
+    console.error('[seed] ******************************************************************************');
+    console.error('');
+    if (process.argv.includes('--only-if-empty')) process.exitCode = 0;
+    else process.exit(1);
+  } else {
+    await db.user.create({ data: { email, name: 'Admin', role: 'ADMIN', passwordHash: await bcrypt.hash(password, 12) } });
+    log('Created admin', email);
   }
-  await db.user.create({ data: { email, name: 'Admin', role: 'ADMIN', passwordHash: await bcrypt.hash(password, 12) } });
-  log('Created admin', email);
 }
 
 // ---------- Media ----------

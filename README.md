@@ -63,6 +63,7 @@ brand/               Logo as real SVG: horizontal, stacked, mark, white, dark
 caddy/               Caddy: serves images, passes the rest to the app
 docker/              Start-up and backup scripts
 scripts/             vps-deploy.sh (install or update on the server), migrate.mjs, reset-admin.mjs
+docker-compose.yml   Production: app, PostgreSQL, Caddy and backups, with the domain routing built in
 google-apps-script/  Sheet script and setup guide
 ```
 

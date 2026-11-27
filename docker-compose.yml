@@ -1,7 +1,8 @@
-# Production on the VPS (see DEPLOY.md). Started by scripts/vps-deploy.sh.
+# Production on the VPS (see DEPLOY.md). Everything runs in Docker: website and API, PostgreSQL, Caddy and backups.
+# Start it with scripts/vps-deploy.sh, or as a Compose service in the Dokploy panel (Compose Path: ./docker-compose.yml).
 #
 # The server's Traefik (installed with Dokploy) owns ports 80 and 443. The labels on "caddy" below tell it
-# to send ${DOMAIN} here and to get the HTTPS certificate. Nothing needs setting up in the Dokploy panel.
+# to send ${DOMAIN} here and to get the HTTPS certificate. Do not also add the domain in Dokploy's Domains tab.
 #
 #   visitor > Traefik (HTTPS) > Caddy :8080 (images, compression) > app :3000 > PostgreSQL
 #
@@ -54,6 +55,13 @@ services:
     # Resized-image and page cache lives in memory with a fixed size, so it never fills the disk.
     tmpfs:
       - /app/.next/cache:size=128m,uid=1001,gid=1001,mode=0755
+    # The first start creates tables and copies the starting images, so it gets three minutes before it counts as failed.
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/health || exit 1']
+      start_period: 180s
+      interval: 10s
+      timeout: 5s
+      retries: 6
     mem_limit: 768m
     depends_on:
       db: { condition: service_healthy }
@@ -87,7 +95,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - ./docker/backup/backup.sh:/usr/local/bin/backup.sh:ro
-      - ./backups:/backups
+      # Next to the code folder, not inside it: Dokploy replaces the code folder on every deploy.
+      - ../files/backups:/backups
       - uploads:/uploads:ro
     entrypoint: ['sh', '-c']
     command:

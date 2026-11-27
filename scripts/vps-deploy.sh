@@ -9,7 +9,7 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-/opt/paperbark}"
 REPO_URL="${REPO_URL:-https://github.com/aiwithsalman33/paperbarkmedia.git}"
 BRANCH="${BRANCH:-main}"
-COMPOSE="docker compose -p paperbark -f docker-compose.prod.yml"
+COMPOSE="docker compose -p paperbark -f docker-compose.yml"
 
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31mStopped: %s\033[0m\n' "$*" >&2; exit 1; }
@@ -37,7 +37,7 @@ else
   git clone -q --depth 1 --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
 fi
 cd "$APP_DIR"
-mkdir -p backups
+mkdir -p ../files/backups
 
 if [ -f /root/paperbark.env ]; then
   say "Using the settings from /root/paperbark.env"
@@ -54,7 +54,7 @@ say "Downloading the app"
 $COMPOSE pull -q
 
 say "Starting (the first start also creates the tables, the admin and the starting content)"
-$COMPOSE up -d --remove-orphans --wait --wait-timeout 300 || { $COMPOSE logs --tail 60 app; fail "the app did not become healthy. The log above shows why."; }
+$COMPOSE up -d --remove-orphans --wait --wait-timeout 300 || { $COMPOSE logs --tail 60 app; fail "the app did not become healthy. The lines marked STOPPED, WARNING or [migrate] above show why."; }
 
 say "Checking https://$DOMAIN"
 ok=""
