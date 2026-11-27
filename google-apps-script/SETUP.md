@@ -3,9 +3,11 @@
 Takes about 10 minutes. Use the Google account that should own the Sheet.
 
 1. **Create the Sheet.** Open <https://sheets.new> and name it, for example, *Paper Bark Media forms*. You do not need to add tabs or headings: the script creates *Contact Leads*, *Artist Submissions* and *Newsletter* when the first entry arrives.
+
+   What reaches the Sheet: every contact message, track submission and newsletter sign-up, with every field, plus a **Status** and **Notes** column. When someone marks an entry Read or Replied, or adds notes in **Admin > Inbox**, the same row updates. Deleting an entry on the website keeps its row in the Sheet, marked *Deleted from website*.
 2. **Open the script editor.** In the Sheet choose **Extensions > Apps Script**.
 3. **Paste the code.** Delete what is there, paste everything from `Code.gs`, and press **Save**.
-4. **Make a secret.** On your computer run `openssl rand -hex 32` and copy the result.
+4. **Get the secret.** Copy the `GOOGLE_SHEET_SECRET` value from your settings file (`.env.production`). It was made for you. No file? Run `openssl rand -hex 32` and use the result in both places.
 5. **Store the secret in Google.** In Apps Script open **Project Settings** (the gear), scroll to **Script properties**, choose **Add script property**, and enter:
    - Property: `SHEET_SECRET`
    - Value: the secret from step 4
@@ -15,12 +17,8 @@ Takes about 10 minutes. Use the Google account that should own the Sheet.
    
    Press **Deploy** and allow access. If Google warns that the app is not verified, choose **Advanced**, then continue: it is your own script.
 7. **Copy the Web app URL.** It ends in `/exec`. Open it in a browser: you should see `"ok":true`.
-8. **Fill in `.env` on the server:**
-   ```
-   GOOGLE_SHEET_WEBHOOK_URL=https://script.google.com/macros/s/XXXX/exec
-   GOOGLE_SHEET_SECRET=the-secret-from-step-4
-   ```
-9. **Restart the site:** `docker compose up -d`
+8. **Give the site the two values.** With Dokploy: your service > **Environment**, set `GOOGLE_SHEET_WEBHOOK_URL` to the Web app URL and `GOOGLE_SHEET_SECRET` to the secret from step 4, then **Save** and **Deploy**. Without Dokploy: put the same two lines in `.env` on the server.
+9. **Restart the site:** Dokploy does this when you press Deploy. Otherwise run `docker compose up -d`
 10. **Test.** Send a message from the Contact page. It should appear in the Sheet within a few seconds, and in **Admin > Inbox** marked *In Google Sheet*.
 
 "Anyone" means anyone can reach the link, but the script ignores every request that does not carry your secret.

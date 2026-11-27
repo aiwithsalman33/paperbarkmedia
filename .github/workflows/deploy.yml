@@ -1,7 +1,8 @@
-name: Deploy
+name: Build and deploy
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 concurrency: deploy
 permissions:
   contents: read
@@ -14,19 +15,47 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npx prisma generate && npx next typegen && npm run typecheck && npm test
-  deploy:
+
+  # The server has little disk space, so the image is built here and the server only downloads it.
+  image:
     needs: check
-    # Stays off until the repository variable DEPLOY_ENABLED is set to true (see DEPLOY.md, step 10).
-    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ github.repository }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # Optional: asks Dokploy to redeploy once the new image is ready. Needs three repository secrets (see DOKPLOY.md).
+  dokploy:
+    needs: image
     runs-on: ubuntu-latest
     steps:
-      - name: Redeploy over SSH
+      - name: Redeploy on Dokploy
         env:
-          KEY: ${{ secrets.VPS_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-          TARGET: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          URL: ${{ secrets.DOKPLOY_URL }}
+          KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          ID: ${{ secrets.DOKPLOY_COMPOSE_ID }}
         run: |
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/id "$TARGET" 'cd ~/paper-bark-media && git pull --ff-only && docker compose build && docker compose up -d --wait && docker image prune -f'
+          if [ -z "$URL" ] || [ -z "$KEY" ] || [ -z "$ID" ]; then
+            echo "Dokploy secrets not set: skipping. Press Deploy in Dokploy to use the new image."
+            exit 0
+          fi
+          curl -fsS -X POST "${URL%/}/api/compose.deploy" -H "x-api-key: $KEY" -H 'content-type: application/json' -d "{\"composeId\":\"$ID\"}"

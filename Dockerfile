@@ -1,38 +1,28 @@
+# Small runtime image (about 230 MB): the self-contained Next.js build and nothing else.
 # Node 24 LTS: Node 20 stopped receiving security fixes on 30 April 2026.
 FROM node:24-alpine AS base
-RUN apk add --no-cache libc6-compat openssl
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# ---------- All dependencies, for building ----------
-FROM base AS deps
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
-
 # ---------- Build ----------
 FROM base AS build
-COPY --from=deps /app/node_modules ./node_modules
+RUN apk add --no-cache libc6-compat
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build
-
-# ---------- Runtime dependencies only (includes the Prisma CLI for migrations) ----------
-FROM base AS prod-deps
-COPY package.json package-lock.json prisma.config.mjs ./
-COPY prisma/schema.prisma ./prisma/schema.prisma
-# "prisma version" downloads the migration engine now, so containers start without internet access.
-RUN npm ci --omit=dev --no-audit --no-fund && npx prisma generate && npx prisma version \
- && rm -rf node_modules/@next/swc-* node_modules/typescript
+RUN npm run build \
+ # The first-start script also needs these; the app itself bundles them into its own code.
+ && cp -r node_modules/bcryptjs .next/standalone/node_modules/ \
+ && cp -r node_modules/pg node_modules/pg-* node_modules/postgres-* node_modules/pgpass node_modules/split2 node_modules/xtend .next/standalone/node_modules/ 2>/dev/null; true
 
 # ---------- Final image ----------
 FROM base AS runner
+RUN addgroup -g 1001 app && adduser -u 1001 -G app -S app && mkdir -p /app/uploads /app/.next/cache && chown -R app:app /app
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 UPLOAD_DIR=/app/uploads
-RUN addgroup -g 1001 app && adduser -u 1001 -G app -S app && mkdir -p /app/uploads && chown app:app /app /app/uploads
 COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
-COPY --from=prod-deps --chown=app:app /app/node_modules ./node_modules
 COPY --chown=app:app prisma ./prisma
 COPY --chown=app:app scripts ./scripts
-COPY --chown=app:app prisma.config.mjs package.json ./
 COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
 USER app
 EXPOSE 3000

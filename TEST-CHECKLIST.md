@@ -61,7 +61,7 @@ Run through this on the live server before launch and after large updates. Use a
 - [ ] `/api/health` says ok
 - [ ] From another computer, port 5432 is closed
 - [ ] Server restart: everything comes back by itself
-- [ ] `docker compose exec backup backup.sh` creates two files
+- [ ] A backup creates a database file (and an image archive when images changed)
 - [ ] A restore has been practised once
 - [ ] <https://securityheaders.com> and <https://www.ssllabs.com/ssltest/> look good
 - [ ] Sharing a release link in WhatsApp shows its cover
@@ -70,7 +70,7 @@ Run through this on the live server before launch and after large updates. Use a
 
 On a local machine, in a real browser, against a separate test database. Google and Resend were replaced by local stand-ins running the real Apps Script code; Turnstile used Cloudflare's official test keys.
 
-- 413 end-to-end checks: sign-in and passwords, all 14 content types, media, homepage builder, all 10 settings screens, the three forms, inbox, users and roles, audit log, phone layout, deleting
+- 416 end-to-end checks, run through Traefik and Caddy as on the Dokploy server, including Sheet rows updating and deletions being marked: sign-in and passwords, all 14 content types, media, homepage builder, all 10 settings screens, the three forms, inbox, users and roles, audit log, phone layout, deleting
 - 7 Turnstile checks: pass, fail and missing
 - 12 unit tests
 

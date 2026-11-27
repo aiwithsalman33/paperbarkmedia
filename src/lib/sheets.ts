@@ -19,10 +19,16 @@ const TABS = {
 export const submissionTable = (kind: SubmissionKind): any =>
   ({ contact: db.contactSubmission, track: db.trackSubmission, newsletter: db.newsletterSubscriber })[kind];
 
+/** The form's own fields, in Sheet order. */
 export const sheetColumns = (kind: SubmissionKind) => TABS[kind].cols as [string, string][];
 
-/** Sends one saved submission to Google Sheets and records the outcome. Never throws. */
-export async function syncToSheet(kind: SubmissionKind, id: string): Promise<{ ok: boolean; error?: string }> {
+const STATUS: Record<string, string> = { NEW: 'New', READ: 'Read', REPLIED: 'Replied' };
+
+/**
+ * Sends one submission to Google Sheets: a new row the first time, an update to the same row after that.
+ * Status and notes from the admin inbox travel with it. Records the outcome; never throws.
+ */
+export async function syncToSheet(kind: SubmissionKind, id: string, opts: { deleted?: boolean } = {}): Promise<{ ok: boolean; error?: string }> {
   const url = process.env.GOOGLE_SHEET_WEBHOOK_URL;
   if (!url) return { ok: false, error: 'GOOGLE_SHEET_WEBHOOK_URL is not set.' };
   const table = submissionTable(kind);
@@ -39,8 +45,8 @@ export async function syncToSheet(kind: SubmissionKind, id: string): Promise<{ o
         tab,
         id,
         createdAt: row.createdAt,
-        headers: cols.map((c) => c[1]),
-        values: cols.map((c) => fmt(row[c[0]])),
+        headers: [...cols.map((c) => c[1]), 'Status', 'Notes'],
+        values: [...cols.map((c) => fmt(row[c[0]])), opts.deleted ? 'Deleted from website' : (STATUS[row.inbox] ?? row.inbox), row.notes ?? ''],
       }),
       signal: AbortSignal.timeout(20_000),
     });
@@ -52,11 +58,11 @@ export async function syncToSheet(kind: SubmissionKind, id: string): Promise<{ o
       throw new Error(`Google replied ${res.status} with a page instead of data. Check that the Web App access is "Anyone".`);
     }
     if (!reply.ok) throw new Error(reply.error || 'The Sheet rejected the row.');
-    await table.update({ where: { id }, data: { sheetSynced: true, syncError: null, syncTries: { increment: 1 } } });
+    if (!opts.deleted) await table.update({ where: { id }, data: { sheetSynced: true, syncError: null, syncTries: { increment: 1 } } });
     return { ok: true };
   } catch (e) {
     const error = (e instanceof Error ? e.message : String(e)).slice(0, 300);
-    await table.update({ where: { id }, data: { syncError: error, syncTries: { increment: 1 } } }).catch(() => {});
+    if (!opts.deleted) await table.update({ where: { id }, data: { syncError: error, syncTries: { increment: 1 } } }).catch(() => {});
     return { ok: false, error };
   }
 }

@@ -4,7 +4,7 @@ Website and admin panel for Paper Bark Media. All content lives in a plain Postg
 
 **Stack:** Next.js 16, TypeScript, Tailwind CSS 4, Prisma 7, PostgreSQL 16, Auth.js 5, Docker, Nginx.
 
-- Putting it on a server with Dokploy: [DOKPLOY.md](DOKPLOY.md)
+- Putting it on a server with Dokploy (Caddy on port 8080, small disks): [DOKPLOY.md](DOKPLOY.md)
 - Putting it on a plain server: [DEPLOY.md](DEPLOY.md)
 - Connecting Google Sheets: [google-apps-script/SETUP.md](google-apps-script/SETUP.md)
 - Checking everything works: [TEST-CHECKLIST.md](TEST-CHECKLIST.md)
@@ -61,6 +61,7 @@ src/lib/             Business logic
   actions/           All admin writes; each one checks the user again
   storage.ts         Saves and reads uploaded image files
 brand/               Logo as real SVG: horizontal, stacked, mark, white, dark
+caddy/               Caddy settings for the Dokploy setup
 nginx/  docker/      Production web server, backups, start-up script
 google-apps-script/  Sheet script and setup guide
 ```

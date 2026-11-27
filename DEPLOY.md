@@ -183,29 +183,9 @@ ssh -L 3001:localhost:3001 deploy@YOUR_SERVER_IP
 
 Open <http://localhost:3001> and watch `https://example.com/api/health`.
 
-## 10. Automatic deploys from GitHub
+## 10. Updates from GitHub
 
-`.github/workflows/deploy.yml` checks the code, then redeploys on every push to `main`.
-
-1. On the server make a key for this job only:
-   ```bash
-   ssh-keygen -t ed25519 -f ~/.ssh/github_deploy -N ""
-   cat ~/.ssh/github_deploy.pub >> ~/.ssh/authorized_keys
-   cat ~/.ssh/github_deploy
-   ```
-2. On your computer run `ssh-keyscan YOUR_SERVER_IP` and copy the output.
-3. In GitHub, **Settings > Secrets and variables > Actions**, add:
-
-| Secret | Value |
-|---|---|
-| `VPS_HOST` | The server address, exactly as used in `ssh-keyscan` |
-| `VPS_USER` | `deploy` |
-| `VPS_SSH_KEY` | The private key from step 1 |
-| `VPS_KNOWN_HOSTS` | The output from step 2 |
-
-4. On the same page open the **Variables** tab and add `DEPLOY_ENABLED` with the value `true`. Until then pushes are checked but not deployed.
-
-For a private repository the server also needs read access: add a deploy key in the repository settings.
+The GitHub workflow builds a ready-made image on every push to `main` (`ghcr.io/aiwithsalman33/paperbarkmedia`). On this kind of server, `git pull` and `docker compose up -d --build` as in step 7 is still the simplest way to update.
 
 ## Troubleshooting
 

@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { assertUser } from '../auth';
 import { audit } from '../audit';
@@ -12,7 +13,10 @@ const kinds = z.enum(['contact', 'track', 'newsletter']);
 export async function updateSubmission(kind: SubmissionKind, id: string, change: { inbox?: string; notes?: string }) {
   const me = await assertUser('ADMIN');
   const data = z.object({ inbox: z.enum(['NEW', 'READ', 'REPLIED']).optional(), notes: z.string().max(5000).optional() }).parse(change);
-  await submissionTable(kinds.parse(kind)).update({ where: { id }, data });
+  const k = kinds.parse(kind);
+  // Marked as waiting first, so the Sheet row is updated later even if Google is down right now.
+  await submissionTable(k).update({ where: { id }, data: { ...data, sheetSynced: false, syncTries: 0 } });
+  after(() => syncToSheet(k, id));
   await audit(me, data.inbox ? `mark ${data.inbox.toLowerCase()}` : 'note', 'Inbox', id, kind);
   revalidatePath('/admin/inbox', 'layout');
   return { ok: true, message: 'Saved.' };
@@ -47,8 +51,11 @@ export async function resyncAll(kind: SubmissionKind) {
 
 export async function deleteSubmission(kind: SubmissionKind, id: string) {
   const me = await assertUser('ADMIN');
-  await submissionTable(kinds.parse(kind)).delete({ where: { id } });
+  const k = kinds.parse(kind);
+  // The Sheet keeps the row as a record, marked as deleted.
+  const sheet = process.env.GOOGLE_SHEET_WEBHOOK_URL ? await syncToSheet(k, id, { deleted: true }) : { ok: true };
+  await submissionTable(k).delete({ where: { id } });
   await audit(me, 'delete', 'Inbox', id, kind);
   revalidatePath('/admin/inbox', 'layout');
-  return { ok: true, message: 'Deleted.' };
+  return { ok: true, message: sheet.ok ? 'Deleted.' : `Deleted here. The Google Sheet row could not be marked: ${sheet.error}` };
 }
