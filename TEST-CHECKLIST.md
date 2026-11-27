@@ -57,7 +57,7 @@ Run through this on the live server before launch and after large updates. Use a
 ## Server
 - [ ] `https://example.com` has a valid certificate
 - [ ] `http://` and `www.` both lead to `https://example.com`
-- [ ] `certbot renew --dry-run` succeeds
+- [ ] Running `scripts/vps-deploy.sh` a second time keeps all content
 - [ ] `/api/health` says ok
 - [ ] From another computer, port 5432 is closed
 - [ ] Server restart: everything comes back by itself

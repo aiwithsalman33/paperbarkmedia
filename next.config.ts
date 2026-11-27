@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 
-// Sent with every page, so the site is protected behind any proxy (Dokploy's Traefik, Nginx, or none).
-// nginx/security-headers.conf holds the same list for the images Nginx serves itself; tests/headers.test.ts keeps them equal.
+// Sent with every page. caddy/Caddyfile adds the same headers to the images Caddy serves itself;
+// tests/headers.test.ts keeps the two lists equal.
 export const securityHeaders = [
   { key: 'Strict-Transport-Security', value: "max-age=31536000; includeSubDomains" },
   { key: 'X-Frame-Options', value: "SAMEORIGIN" },

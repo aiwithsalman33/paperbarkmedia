@@ -1,8 +1,12 @@
-# For servers that run Dokploy (see DOKPLOY.md). Made for small servers:
-# - Nothing is built here. GitHub builds the app image (.github/workflows/deploy.yml) and the server only downloads it.
-# - PostgreSQL uses the same image as Dokploy's own database, so it takes no extra disk space.
-# - Logs, the image cache and backups all have size limits.
-# Dokploy's Traefik handles the domain and HTTPS and sends visitors to Caddy on port 8080. No ports are published.
+# Production on the VPS (see DEPLOY.md). Started by scripts/vps-deploy.sh.
+#
+# The server's Traefik (installed with Dokploy) owns ports 80 and 443. The labels on "caddy" below tell it
+# to send ${DOMAIN} here and to get the HTTPS certificate. Nothing needs setting up in the Dokploy panel.
+#
+#   visitor > Traefik (HTTPS) > Caddy :8080 (images, compression) > app :3000 > PostgreSQL
+#
+# Made for small disks: the app image is built by GitHub (the server only downloads it),
+# PostgreSQL uses postgres:16 (the image Dokploy already runs), and logs, cache and backups have limits.
 
 x-logs: &logs
   logging:
@@ -14,11 +18,24 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     <<: *logs
-    expose:
-      - '8080'
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - uploads:/srv/uploads:ro
+    networks: [default, dokploy-network]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.services.paperbark.loadbalancer.server.port=8080
+      # http:// sends visitors on to https://
+      - traefik.http.routers.paperbark-web.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.paperbark-web.entrypoints=web
+      - traefik.http.routers.paperbark-web.middlewares=redirect-to-https@file
+      - traefik.http.routers.paperbark-web.service=paperbark
+      # https:// with a Let's Encrypt certificate
+      - traefik.http.routers.paperbark-websecure.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.paperbark-websecure.entrypoints=websecure
+      - traefik.http.routers.paperbark-websecure.tls.certresolver=letsencrypt
+      - traefik.http.routers.paperbark-websecure.service=paperbark
     mem_limit: 128m
     depends_on:
       app: { condition: service_healthy }
@@ -37,8 +54,6 @@ services:
     # Resized-image and page cache lives in memory with a fixed size, so it never fills the disk.
     tmpfs:
       - /app/.next/cache:size=128m,uid=1001,gid=1001,mode=0755
-    expose:
-      - '3000'
     mem_limit: 768m
     depends_on:
       db: { condition: service_healthy }
@@ -49,7 +64,7 @@ services:
     <<: *logs
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in Dokploy, Environment}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -72,8 +87,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - ./docker/backup/backup.sh:/usr/local/bin/backup.sh:ro
-      # Outside the code folder, which Dokploy replaces on every deploy.
-      - ../files/backups:/backups
+      - ./backups:/backups
       - uploads:/uploads:ro
     entrypoint: ['sh', '-c']
     command:
@@ -87,6 +101,11 @@ services:
     mem_limit: 256m
     depends_on:
       db: { condition: service_healthy }
+
+networks:
+  # Created by Dokploy; its Traefik watches it.
+  dokploy-network:
+    external: true
 
 volumes:
   pgdata:

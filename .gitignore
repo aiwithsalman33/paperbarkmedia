@@ -6,6 +6,5 @@ node_modules
 uploads/*
 !uploads/.gitkeep
 backups
-certbot/
 *.tsbuildinfo
 next-env.d.ts

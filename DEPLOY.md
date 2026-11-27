@@ -1,198 +1,126 @@
-# Deploy to a VPS
+# Deploy to the VPS
 
-If your server runs Dokploy, follow [DOKPLOY.md](DOKPLOY.md) instead: this guide installs its own web server on ports 80 and 443.
+The site runs on your VPS with Docker, at your own domain, with HTTPS. One script does everything: download, start, database setup, first admin and domain routing.
 
-For Ubuntu 22.04 or 24.04 with at least 2 vCPU, 4 GB RAM and 50 GB SSD (Hostinger, DigitalOcean, AWS Lightsail). Replace `example.com`, `YOUR_SERVER_IP` and `deploy` with your own values.
+How a visit travels: **visitor > Traefik (HTTPS, ports 80 and 443) > Caddy (port 8080) > the app > PostgreSQL**.
 
-## 1. Secure the server
+Traefik is the one Dokploy installed on the server. The site tells it about the domain by itself, so **nothing needs to be set up in the Dokploy panel**. Other apps on the server keep running.
 
-From your computer, sign in as root and create a user:
+## Before you start
 
-```bash
-ssh root@YOUR_SERVER_IP
-adduser deploy
-usermod -aG sudo deploy
-exit
-```
-
-Add your SSH key (create one with `ssh-keygen -t ed25519` if needed), then check that it works:
-
-```bash
-ssh-copy-id deploy@YOUR_SERVER_IP
-ssh deploy@YOUR_SERVER_IP
-```
-
-**Keep this session open** until step 1 is finished, so a mistake cannot lock you out. Turn off password and root sign-in:
-
-```bash
-sudo tee /etc/ssh/sshd_config.d/00-hardening.conf <<'EOF'
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-PermitRootLogin no
-EOF
-sudo sshd -t && sudo systemctl restart ssh
-```
-
-Open a **second** terminal and confirm `ssh deploy@YOUR_SERVER_IP` still works. Then the firewall, fail2ban and automatic updates:
-
-```bash
-sudo apt update && sudo apt upgrade -y
-sudo apt install -y ufw fail2ban unattended-upgrades git
-sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp
-sudo ufw --force enable
-sudo systemctl enable --now fail2ban
-sudo dpkg-reconfigure -f noninteractive unattended-upgrades
-```
-
-## 2. Install Docker
-
-```bash
-curl -fsSL https://get.docker.com -o get-docker.sh
-sudo sh get-docker.sh
-sudo usermod -aG docker deploy
-exit
-```
-
-Sign in again, then check: `docker compose version`
-
-Docker publishes ports past UFW. That is fine here: only Nginx (80 and 443) publishes any. The database has no public port.
-
-## 3. Point the domain
-
-At your domain registrar add two **A records** to `YOUR_SERVER_IP`: `@` and `www`. Check with `dig +short example.com` before step 5.
-
-## 4. Get the code and start
-
-```bash
-git clone YOUR_REPO_URL ~/paper-bark-media
-cd ~/paper-bark-media
-cp .env.example .env
-chmod 600 .env
-nano .env
-```
-
-| Setting | Value |
+| Need | Check |
 |---|---|
-| `DOMAIN` | `example.com` (no https, no www) |
-| `NEXTAUTH_URL` | `https://example.com` |
-| `POSTGRES_PASSWORD` | `openssl rand -hex 24` |
-| `AUTH_SECRET` | `openssl rand -hex 32` |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Your first sign-in, 12 characters or more |
-| `SEED_SAMPLE_CONTENT` | `false` for a clean start |
+| The domain points to the server | DNS **A record** for `coworkai.axxeler.in` is the server's IP, `168.231.102.232` |
+| The domain is free in Dokploy | In the Dokploy panel, no service lists `coworkai.axxeler.in` under **Domains**. If one does, remove it there, or Traefik will send visitors to that service instead |
+| About 450 MB of free disk | The app needs about 370 MB in total |
+| Your settings file | `.env.production` on your computer, never in git |
 
-`DATABASE_URL` in `.env` is ignored here: Compose builds it from the `POSTGRES_*` values, pointing at the PostgreSQL container.
+### Disk space
 
-```bash
-docker compose up -d --build
-docker compose ps
-```
-
-All services should be running. Until step 5 browsers warn about a temporary certificate.
-
-## 5. SSL certificate
-
-```bash
-docker compose run --rm --entrypoint certbot certbot certonly \
-  --webroot -w /var/www/certbot -d example.com -d www.example.com \
-  --email you@example.com --agree-tos --no-eff-email
-docker compose restart nginx
-```
-
-Check renewal:
-
-```bash
-docker compose run --rm --entrypoint certbot certbot renew --dry-run
-```
-
-The `certbot` service renews automatically, and Nginx picks up new certificates every 6 hours.
-
-## 6. Sign in
-
-The first start creates the tables, the first admin and the starting content by itself. Open `https://example.com/admin`, sign in, and change the password in **My account**. Then remove `ADMIN_PASSWORD` from `.env`.
-
-Connect Google Sheets with [google-apps-script/SETUP.md](google-apps-script/SETUP.md).
-
-## 7. Updates
-
-```bash
-cd ~/paper-bark-media
-git pull
-docker compose build
-docker compose up -d
-docker image prune -f
-```
-
-Building first keeps the old version running, so the switch takes only a few seconds. Migrations run automatically at start. Make a backup before large updates.
-
-## 8. Backup and restore
-
-Backups run every day at 2:00 AM IST into `./backups`, keeping 14 days of the database and uploaded images.
-
-```bash
-docker compose exec backup backup.sh      # back up now
-ls -lh backups
-```
-
-These files are on the server itself, so also copy them to another computer regularly. From your computer:
-
-```bash
-scp -r deploy@YOUR_SERVER_IP:~/paper-bark-media/backups ./paper-bark-backups
-```
-
-**Restore the database.** This replaces all current data, so take a fresh backup first.
-
-```bash
-docker compose exec backup backup.sh
-docker compose stop app
-docker compose exec backup sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner /backups/db_YYYY-MM-DD_HHMM.dump'
-docker compose start app
-```
-
-**Restore images:**
-
-```bash
-docker run --rm -v paperbark_uploads:/uploads -v "$PWD/backups:/backups:ro" alpine \
-  sh -c 'tar -xzf /backups/uploads_YYYY-MM-DD_HHMM.tar.gz -C /uploads && chown -R 1001:1001 /uploads'
-```
-
-Practise a restore once before launch.
-
-**Look inside the database** (PostgreSQL has no public port, for safety):
-
-```bash
-docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-```
-
-## 9. Monitoring
-
-```bash
-docker compose ps
-docker compose logs -f --tail=100 app
-docker compose logs --tail=50 nginx backup
-curl https://example.com/api/health      # {"status":"ok"}
-df -h
-```
-
-Optional uptime alerts with Uptime Kuma, reachable only through an SSH tunnel:
-
-```bash
-docker run -d --restart=always -p 127.0.0.1:3001:3001 -v uptime-kuma:/app/data --name uptime-kuma louislam/uptime-kuma:1
-# on your computer:
-ssh -L 3001:localhost:3001 deploy@YOUR_SERVER_IP
-```
-
-Open <http://localhost:3001> and watch `https://example.com/api/health`.
-
-## 10. Updates from GitHub
-
-The GitHub workflow builds a ready-made image on every push to `main` (`ghcr.io/aiwithsalman33/paperbarkmedia`). On this kind of server, `git pull` and `docker compose up -d --build` as in step 7 is still the simplest way to update.
-
-## Troubleshooting
-
-| Problem | Try |
+| | Disk used |
 |---|---|
-| 502 from Nginx | `docker compose logs app`; the database may still be starting |
-| Certificate request fails | DNS not ready, or port 80 blocked by the provider's own firewall |
-| Cannot stay signed in | `NEXTAUTH_URL` must be exactly the https address visitors use |
-| Locked out | Set a new `ADMIN_PASSWORD` in `.env`, `docker compose up -d app`, then `docker compose exec app node scripts/reset-admin.mjs` |
-| Upload refused | JPG, PNG, WebP, AVIF or GIF, up to 10 MB |
+| App image (built by GitHub, the server downloads about 80 MB) | about 250 MB |
+| Caddy image | about 50 MB |
+| PostgreSQL 16 | nothing extra: the same image Dokploy already runs |
+| Database, images, backups, logs | about 70 MB, all with limits |
+
+Nothing is built on the server. Logs are capped at 10 MB per container, the image cache is kept in memory (128 MB), and backups keep 7 daily database copies and the last 2 image archives.
+
+## Deploy
+
+On your computer, in PowerShell, from the `paper-bark-media` folder. Replace `root` with your server user if it is different.
+
+```powershell
+scp .env.production root@168.231.102.232:/root/paperbark.env
+ssh root@168.231.102.232 "curl -fsSL https://raw.githubusercontent.com/aiwithsalman33/paperbarkmedia/main/scripts/vps-deploy.sh | bash"
+```
+
+The script then:
+1. checks Docker, Traefik's network and free disk space
+2. puts the code in `/opt/paperbark` and your settings in `/opt/paperbark/.env` (readable by root only)
+3. downloads the app and starts it, creating the tables, the admin account and the starting content on the first start
+4. checks that `https://coworkai.axxeler.in` answers through Traefik
+
+It takes about two minutes. Then:
+
+- Site: `https://coworkai.axxeler.in`
+- Admin: `https://coworkai.axxeler.in/admin`, with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env.production`
+
+The HTTPS certificate is issued by Traefik through Let's Encrypt and renews by itself.
+
+If you created a **paper-bark-media** service in the Dokploy panel earlier, delete it there (tick "delete volumes"). It is not needed and could compete for the domain.
+
+## Update to a new version
+
+Push to `main`. GitHub checks the code and builds a new image (about 5 minutes). Then:
+
+```powershell
+ssh root@168.231.102.232 "bash /opt/paperbark/scripts/vps-deploy.sh"
+```
+
+Content, images and backups are kept. Table changes run on start.
+
+### Automatic updates (optional)
+
+GitHub can run the script for you after each successful build. On the server create a key for GitHub:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/github_deploy -N ""
+cat ~/.ssh/github_deploy.pub >> ~/.ssh/authorized_keys
+cat ~/.ssh/github_deploy
+```
+
+Then in GitHub, **Settings > Secrets and variables > Actions**, add:
+
+| Secret | Value |
+|---|---|
+| `VPS_HOST` | `168.231.102.232` |
+| `VPS_USER` | `root` |
+| `VPS_SSH_KEY` | the private key printed above |
+
+## Everyday commands
+
+On the server, in `/opt/paperbark`. First run `C="docker compose -p paperbark -f docker-compose.prod.yml"`.
+
+| Task | Command |
+|---|---|
+| Status | `$C ps` |
+| App log | `$C logs --tail 100 app` |
+| Restart | `$C restart` |
+| Back up now | `$C exec backup sh /usr/local/bin/backup.sh` |
+| Database shell | `$C exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'` |
+| Free disk | `df -h /var/lib/docker` |
+
+## Backups
+
+Every day at 2:00 AM IST into `/opt/paperbark/backups`. Copy them to your computer now and then, because a backup on the same server is lost with the server:
+
+```powershell
+scp -r root@168.231.102.232:/opt/paperbark/backups ./paperbark-backups
+```
+
+Restore the database (this replaces all current data):
+
+```bash
+cd /opt/paperbark
+C="docker compose -p paperbark -f docker-compose.prod.yml"
+$C stop app
+$C exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < backups/db_YYYY-MM-DD_HHMM.dump
+$C start app
+```
+
+## Google Sheets
+
+Every contact message, track submission and newsletter sign-up goes to the Sheet. Status, notes and deletions made in **Admin > Inbox** update the same row. Follow [google-apps-script/SETUP.md](google-apps-script/SETUP.md). The secret is already in `.env.production` as `GOOGLE_SHEET_SECRET`. Afterwards set `GOOGLE_SHEET_WEBHOOK_URL` in `/opt/paperbark/.env` on the server (and in your local `.env.production`), then run the update command.
+
+## If something goes wrong
+
+| What you see | Fix |
+|---|---|
+| `404 page not found` (plain text) | Traefik has no route for the domain. Run the deploy script and read its last lines. If the domain is attached to a service in the Dokploy panel, remove it there and run the script again |
+| `502 Bad Gateway` | The app is still starting, or stopped. Check the app log |
+| Certificate warning | DNS must point to the server. Wait a few minutes after a DNS change, then reload |
+| Script stops at disk space | `docker image prune -a` removes unused images. Dokploy's Docker cleanup does the same automatically |
+| Script stops at `dokploy-network` | This setup needs the Traefik that Dokploy installs |
+| Cannot stay signed in | `NEXTAUTH_URL` in the settings must be exactly `https://coworkai.axxeler.in` |
+| Locked out of admin | Set a new `ADMIN_PASSWORD` in `/opt/paperbark/.env`, run `$C up -d app`, then `$C exec app node scripts/reset-admin.mjs` |
