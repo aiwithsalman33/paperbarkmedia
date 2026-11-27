@@ -134,4 +134,4 @@
 | Script stops at disk space | `docker image prune -a` removes unused images. Dokploy's Docker cleanup does the same automatically |
 | Script stops at `dokploy-network` | This setup needs the Traefik that Dokploy installs |
 | Cannot stay signed in | `NEXTAUTH_URL` in the settings must be exactly `https://coworkai.axxeler.in` |
-| Locked out of admin | Set a new `ADMIN_PASSWORD` in `/opt/paperbark/.env`, run `$C up -d app`, then `$C exec app node scripts/reset-admin.mjs` |
+| Sign-in says the email and password do not match | In the settings (Dokploy: **Environment**) set `ADMIN_PASSWORD` to the long one from `.env.production` and add a line `ADMIN_RESET_PASSWORD=true`. Save and **Deploy**. The app log then says *admin@paper.com can now sign in*. Remove the extra line afterwards |
