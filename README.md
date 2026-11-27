@@ -4,7 +4,8 @@ Website and admin panel for Paper Bark Media. All content lives in a plain Postg
 
 **Stack:** Next.js 16, TypeScript, Tailwind CSS 4, Prisma 7, PostgreSQL 16, Auth.js 5, Docker, Nginx.
 
-- Putting it on a server: [DEPLOY.md](DEPLOY.md)
+- Putting it on a server with Dokploy: [DOKPLOY.md](DOKPLOY.md)
+- Putting it on a plain server: [DEPLOY.md](DEPLOY.md)
 - Connecting Google Sheets: [google-apps-script/SETUP.md](google-apps-script/SETUP.md)
 - Checking everything works: [TEST-CHECKLIST.md](TEST-CHECKLIST.md)
 
@@ -41,7 +42,7 @@ To run Next.js in Docker too: `docker compose -f docker-compose.dev.yml --profil
 
 ## The first admin
 
-The seed script creates it from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, only when there are no users. Sign in, then change the password in **My account**. Locked out? Set a new `ADMIN_PASSWORD` in `.env` and run `npm run admin:reset`.
+In Docker it is created automatically on first start from `ADMIN_EMAIL` and `ADMIN_PASSWORD`, only when there are no users yet. Sign in, then change the password in **My account**. Locked out? Set a new `ADMIN_PASSWORD` in `.env` and run `npm run admin:reset`.
 
 ## Project structure
 

@@ -1,5 +1,7 @@
 # Deploy to a VPS
 
+If your server runs Dokploy, follow [DOKPLOY.md](DOKPLOY.md) instead: this guide installs its own web server on ports 80 and 443.
+
 For Ubuntu 22.04 or 24.04 with at least 2 vCPU, 4 GB RAM and 50 GB SSD (Hostinger, DigitalOcean, AWS Lightsail). Replace `example.com`, `YOUR_SERVER_IP` and `deploy` with your own values.
 
 ## 1. Secure the server
@@ -104,13 +106,9 @@ docker compose run --rm --entrypoint certbot certbot renew --dry-run
 
 The `certbot` service renews automatically, and Nginx picks up new certificates every 6 hours.
 
-## 6. Create the admin and sign in
+## 6. Sign in
 
-```bash
-docker compose exec app node prisma/seed.mjs
-```
-
-Open `https://example.com/admin`, sign in, and change the password in **My account**. Then remove `ADMIN_PASSWORD` from `.env`.
+The first start creates the tables, the first admin and the starting content by itself. Open `https://example.com/admin`, sign in, and change the password in **My account**. Then remove `ADMIN_PASSWORD` from `.env`.
 
 Connect Google Sheets with [google-apps-script/SETUP.md](google-apps-script/SETUP.md).
 

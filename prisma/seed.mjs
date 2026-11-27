@@ -18,6 +18,12 @@ try {
 const db = new pkg.PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.resolve(process.env.UPLOAD_DIR || './uploads');
+// Runs on every start in Docker; a site that already has users is never changed.
+if (process.argv.includes('--only-if-empty') && (await db.user.count())) {
+  console.log('[seed] The database already has content: nothing to do.');
+  await db.$disconnect();
+  process.exit(0);
+}
 const sample = (process.env.SEED_SAMPLE_CONTENT ?? 'true') !== 'false';
 const log = (...a) => console.log('[seed]', ...a);
 
